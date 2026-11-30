@@ -482,10 +482,29 @@ function renderChoices() {
   });
 }
 
+function clockTime(iso) {
+  const when = new Date(iso);
+  if (Number.isNaN(when.getTime())) return '';
+  return when.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+}
+
+function retryPhrase(snapshot) {
+  const time = snapshot?.retryAt ? clockTime(snapshot.retryAt) : '';
+  return time ? `Trying again at ${time}.` : '';
+}
+
+// Shown under numbers that are not fresh: when they were read and when the
+// next try is.
+function stalePhrase(snapshot) {
+  const read = snapshot.fetchedAt ? clockTime(snapshot.fetchedAt) : '';
+  const retry = retryPhrase(snapshot);
+  return [`Showing numbers from ${read || 'earlier'}; the service asked us to wait.`, retry].filter(Boolean).join(' ');
+}
+
 function renderAccount(account) {
   const snapshot = state.snapshots[account.id];
   const plan = titlePlan(snapshot?.plan);
-  const name = accountTag(account, plan, snapshot?.ok ? snapshot.identity : null);
+  const name = accountTag(account, plan, snapshot?.identity);
   const confirming = state.pendingRemove === account.id;
   const canChooseDefault = state.accounts.length > 1;
   const defaultLabel = account.isDefault ? 'Default' : 'Set default';
@@ -502,11 +521,12 @@ function renderAccount(account) {
   const removeLabel = confirming ? 'Confirm remove' : 'Remove';
   const actions = `${defaultAction}${liveAction}<button type="button" class="${confirming ? 'danger' : ''}" data-remove="${esc(account.id)}" aria-label="${esc(removeLabel)}" title="${esc(removeLabel)}">${iconClose()}</button>`;
   let body = '<p class="meter-note">Checking…</p>';
-  if (snapshot?.ok === false) body = `<p class="error">${esc(snapshot.error || 'Could not load usage.')}</p>`;
+  if (snapshot?.ok === false) body = `<p class="error">${esc(snapshot.error || 'Could not load usage.')}${retryPhrase(snapshot) ? ` ${esc(retryPhrase(snapshot))}` : ''}</p>`;
   else if (snapshot?.ok) {
     body = snapshot.windows.length
       ? `<div class="dials">${snapshot.windows.map((window) => renderMeter(window, snapshot.fetchedAt)).join('')}</div>`
       : `<p class="meter-note">${esc(snapshot.note || 'No usage window came back.')}</p>`;
+    if (snapshot.stale) body += `<p class="stale-note" title="${esc(snapshot.staleReason || '')}">${esc(stalePhrase(snapshot))}</p>`;
   } else if (!state.refreshing) body = '<p class="meter-note">Not checked yet.</p>';
 
   const title = [plan, name].filter(Boolean).join(' · ');
@@ -547,8 +567,9 @@ function renderBoard() {
           const view = presentWindow(window);
           reading = `${window.label} ${view.value}${view.unit ? ` ${view.unit}` : ''}`;
         }
+        if (snapshot.stale) reading += ' (old)';
       }
-      const name = accountTag(account, titlePlan(snapshot?.ok ? snapshot.plan : null), snapshot?.ok ? snapshot.identity : null);
+      const name = accountTag(account, titlePlan(snapshot?.plan), snapshot?.identity);
       const full = [providerName(account.provider), name].filter(Boolean).join(' · ');
       return `<div class="compact-row"><strong title="${esc(full)}">${esc(providerName(account.provider))}${name ? ` <span class="plan">${esc(name)}</span>` : ''}</strong><span title="${esc(snapshot?.error || reading)}">${esc(reading)}</span></div>`;
     }).join('');
