@@ -6,6 +6,7 @@ const os = require('os');
 const path = require('path');
 const store = require('./store.cjs');
 const { fetchUsage, KEY_PROVIDERS } = require('../lib/fetch.cjs');
+const { createGuard, isBackoffStatus } = require('../lib/usage-guard.cjs');
 const { cleanSecret, extractCodexAuth, extractGrokAuth, extractOpenCodeKey } = require('../lib/parse.cjs');
 const { previewState, previewComputers, previewComputerReading } = require('../lib/preview.cjs');
 const { addComputer, updateComputer, removeComputer, moveComputer } = require('../lib/computer-list.cjs');
@@ -423,6 +424,83 @@ function accountsForRefresh() {
   return previewState();
 }
 
+// Last good reading per account and the retry timing after a rate limit.
+// Saved beside the accounts file; it holds numbers and emails, never a login.
+let guard = null;
+let retryTimer = null;
+let retryAt = 0;
+
+function lastGoodFile() {
+  return path.join(app.getPath('userData'), 'last-good.json');
+}
+
+function usageGuard() {
+  if (!guard) {
+    let initial = {};
+    try {
+      initial = JSON.parse(fs.readFileSync(lastGoodFile(), 'utf8')) || {};
+    } catch {
+      initial = {};
+    }
+    guard = createGuard({ initial });
+  }
+  return guard;
+}
+
+function saveLastGood() {
+  if (preview) return;
+  try {
+    fs.writeFileSync(lastGoodFile(), JSON.stringify(usageGuard().snapshotLast()), { mode: 0o600 });
+  } catch {
+    // The board still works from memory.
+  }
+}
+
+function logUsage(account, snapshot, shown) {
+  if (preview) return;
+  try {
+    const line = [
+      new Date().toISOString(),
+      account.provider,
+      String(account.id).slice(0, 8),
+      snapshot.ok ? 'ok' : `fail status=${snapshot.status || 0}`,
+      snapshot.retryAfterMs ? `retryAfter=${Math.round(snapshot.retryAfterMs / 1000)}s` : '',
+      shown?.retryAt ? `retryAt=${shown.retryAt}` : '',
+      shown?.stale ? 'showing-stale' : '',
+    ].filter(Boolean).join(' ');
+    const file = path.join(app.getPath('userData'), 'usage-monitor.log');
+    try {
+      if (fs.statSync(file).size > 512 * 1024) fs.renameSync(file, `${file}.1`);
+    } catch {
+      // No log yet.
+    }
+    fs.appendFileSync(file, `${line}\n`, { mode: 0o600 });
+  } catch {
+    // Logging is only a help.
+  }
+}
+
+// An account that was asked to wait is asked again by itself when its
+// backoff ends, even when the refresh timer is off or slower than that.
+function scheduleRetry() {
+  const next = usageGuard().nextRetryAt();
+  if (!next) {
+    if (retryTimer) clearTimeout(retryTimer);
+    retryTimer = null;
+    retryAt = 0;
+    return;
+  }
+  if (retryTimer && retryAt === next) return;
+  if (retryTimer) clearTimeout(retryTimer);
+  retryAt = next;
+  retryTimer = setTimeout(() => {
+    retryTimer = null;
+    retryAt = 0;
+    if (win && !win.isDestroyed()) win.webContents.send('usage:refresh-request');
+  }, Math.max(1000, next - Date.now() + 500));
+  retryTimer.unref?.();
+}
+
 async function refreshAll() {
   const canned = accountsForRefresh();
   if (canned) {
@@ -446,9 +524,20 @@ async function refreshAll() {
         };
         return;
       }
-      const reading = { ...account, meta: { ...(account.meta || {}), museMeter: store.getMeter(account.id) } };
+      const held = usageGuard();
+      if (!held.due(account.id)) {
+        // Told to wait: keep the last good numbers and leave the service alone.
+        const waiting = held.waiting(account.id);
+        if (waiting) {
+          snapshots[account.id] = waiting;
+          return;
+        }
+      }
+      const last = held.snapshotLast()[account.id];
+      const known = last?.identity ? { identity: last.identity, plan: last.plan, at: last.identityAt } : null;
+      const reading = { ...account, meta: { ...(account.meta || {}), museMeter: store.getMeter(account.id), knownIdentity: known } };
       let snapshot = await fetchUsage(reading, secret);
-      if (!snapshot.ok && account.meta?.source && !snapshot.secret) {
+      if (!snapshot.ok && account.meta?.source && !snapshot.secret && !isBackoffStatus(snapshot.status)) {
         snapshot = (await followSource(reading, secret)) || snapshot;
       }
       const fresh = snapshot.secret || unsavedSecrets.get(account.id);
@@ -470,8 +559,12 @@ async function refreshAll() {
         }
         delete snapshot.meter;
       }
-      snapshots[account.id] = snapshot;
+      const shown = held.record(account.id, snapshot);
+      logUsage(account, snapshot, shown);
+      snapshots[account.id] = shown;
     }));
+    saveLastGood();
+    scheduleRetry();
     const result = { accounts: store.listPublic(), snapshots };
     updateTray(result);
     const found = collectResets({
@@ -1052,6 +1145,8 @@ ipcMain.handle('accounts:default', (_event, id) => {
 ipcMain.handle('accounts:remove', (_event, id) => {
   if (preview) return (lastResult || previewState()).accounts;
   const accounts = store.removeAccount(id);
+  usageGuard().forget(id);
+  saveLastGood();
   pruneLimitState(id);
   unsavedSecrets.delete(id);
   keychainFollowed.delete(id);
