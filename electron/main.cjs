@@ -434,6 +434,10 @@ function lastGoodFile() {
   return path.join(app.getPath('userData'), 'last-good.json');
 }
 
+function backoffFile() {
+  return path.join(app.getPath('userData'), 'usage-backoff.json');
+}
+
 function usageGuard() {
   if (!guard) {
     let initial = {};
@@ -442,7 +446,13 @@ function usageGuard() {
     } catch {
       initial = {};
     }
-    guard = createGuard({ initial });
+    let backoff = {};
+    try {
+      backoff = JSON.parse(fs.readFileSync(backoffFile(), 'utf8')) || {};
+    } catch {
+      backoff = {};
+    }
+    guard = createGuard({ initial, backoff });
   }
   return guard;
 }
@@ -451,6 +461,7 @@ function saveLastGood() {
   if (preview) return;
   try {
     fs.writeFileSync(lastGoodFile(), JSON.stringify(usageGuard().snapshotLast()), { mode: 0o600 });
+    fs.writeFileSync(backoffFile(), JSON.stringify(usageGuard().snapshotBackoff()), { mode: 0o600 });
   } catch {
     // The board still works from memory.
   }
@@ -644,6 +655,7 @@ async function importLocalLogins() {
     refresh: (id, secret) => {
       store.updateSecret(id, secret);
       unsavedSecrets.delete(id);
+      usageGuard().release(id);
     },
     accounts: store.listPublic(),
     identities,
