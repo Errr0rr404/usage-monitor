@@ -429,7 +429,6 @@ function renderMeter(window, fetchedAt) {
   let noteText = percent ? [`${view.value} left`, view.note].filter(Boolean).join(' · ') : [view.value, view.unit, view.note].filter(Boolean).join(' ');
   if (view.paused && !view.resetSource) noteText = [view.value, view.note].filter(Boolean).join(', ');
   else if (view.paused) noteText = view.note;
-  else if (window.onlyFor) noteText = [`${window.onlyFor} only`, noteText].join(' · ');
   const source = view.resetSource || window;
   const reset = resetPhrase(source, fetchedAt);
   const countdown = reset && noteText.endsWith(reset)
