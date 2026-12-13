@@ -297,6 +297,10 @@ function presentWindow(window, fetchedAt) {
   const reset = resetPhrase(window, fetchedAt);
   // Antigravity switches a window off (its 5 hours while the week is spent).
   // Its number means nothing then, so say paused instead of 100% left.
+  if (window.paused && window.pausedBy) {
+    const weekReset = resetPhrase(window.pausedBy, fetchedAt);
+    return { value: 'n/a', unit: '', note: ['week used up', weekReset].filter(Boolean).join(' · '), left: 0, tone: 'paused', bar: true, paused: true, resetSource: window.pausedBy };
+  }
   if (window.paused) {
     return { value: 'Paused', unit: '', note: reset, left: 0, tone: 'paused', bar: true, paused: true };
   }
@@ -423,10 +427,13 @@ function renderMeter(window, fetchedAt) {
   }
   const percent = String(view.value).includes('%');
   let noteText = percent ? [`${view.value} left`, view.note].filter(Boolean).join(' · ') : [view.value, view.unit, view.note].filter(Boolean).join(' ');
-  if (view.paused) noteText = [view.value, view.note].filter(Boolean).join(', ');
-  const reset = resetPhrase(window, fetchedAt);
+  if (view.paused && !view.resetSource) noteText = [view.value, view.note].filter(Boolean).join(', ');
+  else if (view.paused) noteText = view.note;
+  else if (window.onlyFor) noteText = [`${window.onlyFor} only`, noteText].join(' · ');
+  const source = view.resetSource || window;
+  const reset = resetPhrase(source, fetchedAt);
   const countdown = reset && noteText.endsWith(reset)
-    ? ` data-countdown="${resetDeadline(window, fetchedAt)}" data-countdown-prefix="${esc(noteText.slice(0, -reset.length))}"`
+    ? ` data-countdown="${resetDeadline(source, fetchedAt)}" data-countdown-prefix="${esc(noteText.slice(0, -reset.length))}"`
     : '';
   const note = noteText ? `<p class="meter-note"${countdown}>${esc(noteText)}</p>` : '';
   const figure = view.paused ? '–' : percent ? view.value.replace('%', '') : Math.round(view.left);
