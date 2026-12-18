@@ -84,6 +84,13 @@ const PROVIDERS = [
     help: 'Paste a Z.ai or Zhipu BigModel API key that belongs to a GLM Coding Plan, or use the key OpenCode saved. Usage Monitor reads the rolling token limits and the MCP call allowance. The key is checked once, then locked on this computer.',
   },
   {
+    id: 'commandcode',
+    name: 'Command Code',
+    usesKey: true,
+    placeholder: 'user_…',
+    help: 'Paste a Command Code API key from commandcode.ai/studio. Usage Monitor reads the 5-hour and weekly limits and the monthly credits left. Reading it does not spend anything. The key is checked once, then locked on this computer.',
+  },
+  {
     id: 'vercel',
     name: 'Vercel AI',
     usesKey: true,
@@ -106,7 +113,7 @@ const PROVIDERS = [
   },
 ];
 
-const ORDER = ['grok', 'minimax', 'codex', 'claude', 'cursor', 'copilot', 'gemini', 'muse', 'opencode', 'deepseek', 'openrouter', 'kimi', 'moonshot', 'zai', 'vercel', 'poe', 'siliconflow'];
+const ORDER = ['grok', 'minimax', 'codex', 'claude', 'cursor', 'copilot', 'gemini', 'muse', 'opencode', 'deepseek', 'openrouter', 'kimi', 'moonshot', 'zai', 'commandcode', 'vercel', 'poe', 'siliconflow'];
 
 // The add form and the empty board list services in two groups: the ones that
 // open a browser login, and the ones that take a pasted API key.
