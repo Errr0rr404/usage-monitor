@@ -2,7 +2,7 @@
 
 [![HOL Guard](https://img.shields.io/endpoint?url=https%3A%2F%2Fhol.org%2Fapi%2Fregistry%2Fbadges%2Fplugin%3Fslug%3Derrr0rr404%252Fusage-monitor%26metric%3Drelease)](https://hol.org/registry/plugins/errr0rr404%2Fusage-monitor)
 
-A small floating desktop meter for Grok, MiniMax, Codex, Claude, Cursor, Copilot, Gemini (Antigravity), Muse, OpenCode, DeepSeek, OpenRouter, Kimi Code, the Kimi API, Z.ai, Vercel AI Gateway, Poe, and SiliconFlow. Sign in with your usual browser, or paste an API key for the services that use one. Usage Monitor reads what is left on each account and keeps the session on this computer. A second tab shows CPU, RAM, GPU, and disk for this computer and any others you reach over SSH.
+A small floating desktop meter for Grok, MiniMax, Codex, Claude, Cursor, Copilot, Gemini (Antigravity), Muse, OpenCode, DeepSeek, OpenRouter, Kimi Code, the Kimi API, Z.ai, Command Code, Vercel AI Gateway, Poe, and SiliconFlow. Sign in with your usual browser, or paste an API key for the services that use one. Usage Monitor reads what is left on each account and keeps the session on this computer. A second tab shows CPU, RAM, GPU, and disk for this computer and any others you reach over SSH.
 
 ![Usage Monitor with Grok, MiniMax, Codex, Cursor, Copilot, Gemini, and Muse](docs/screenshot.jpg)
 
@@ -62,6 +62,7 @@ These services are read with an API key instead of a browser login. Paste the ke
 | Kimi Code | The key from a Kimi Code membership | The rolling and weekly request limits |
 | Kimi API | A Moonshot AI platform key (.ai or .cn) | The account balance, vouchers included |
 | Z.ai | A Z.ai or Zhipu BigModel key on a GLM Coding Plan | The rolling token limit and the MCP call allowance |
+| Command Code | A Command Code API key | The 5-hour and weekly limits, and the monthly credits left |
 | Vercel AI | A Vercel AI Gateway key | The gateway credits left |
 | Poe | A Poe API key | The compute points left |
 | SiliconFlow | A SiliconFlow key (.com or .cn) | The account balance |

@@ -27,7 +27,7 @@ const emptyPreview = process.argv.includes('--empty');
 const formPreview = process.argv.includes('--form');
 const PROVIDERS = new Set([
   'grok', 'minimax', 'codex', 'claude', 'cursor', 'copilot', 'gemini', 'muse',
-  'opencode', 'deepseek', 'openrouter', 'kimi', 'moonshot', 'zai', 'vercel', 'poe', 'siliconflow',
+  'opencode', 'deepseek', 'openrouter', 'kimi', 'moonshot', 'zai', 'commandcode', 'vercel', 'poe', 'siliconflow',
 ]);
 // Where OpenCode saves each service's key in its auth file, best name first.
 // OpenCode names providers after their models.dev ids.
