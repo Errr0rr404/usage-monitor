@@ -302,6 +302,12 @@ function resetPhrase(window, fetchedAt) {
 
 function presentWindow(window, fetchedAt) {
   const reset = resetPhrase(window, fetchedAt);
+  // A percentage from a period that is over would be wrong, so none is shown.
+  const source = window.paused && window.pausedBy ? window.pausedBy : window;
+  const deadline = resetDeadline(source, fetchedAt);
+  if (deadline != null && deadline <= Date.now() && window.unit !== 'unlimited' && window.unit !== 'credits' && window.unit !== 'balance') {
+    return { value: 'resets now', unit: '', note: 'resets now', left: 0, tone: 'paused', bar: true, paused: true, expired: true };
+  }
   // Antigravity switches a window off (its 5 hours while the week is spent).
   // Its number means nothing then, so say paused instead of 100% left.
   if (window.paused && window.pausedBy) {
@@ -434,11 +440,12 @@ function renderMeter(window, fetchedAt) {
   }
   const percent = String(view.value).includes('%');
   let noteText = percent ? [`${view.value} left`, view.note].filter(Boolean).join(' · ') : [view.value, view.unit, view.note].filter(Boolean).join(' ');
-  if (view.paused && !view.resetSource) noteText = [view.value, view.note].filter(Boolean).join(', ');
+  if (view.expired) noteText = view.note;
+  else if (view.paused && !view.resetSource) noteText = [view.value, view.note].filter(Boolean).join(', ');
   else if (view.paused) noteText = view.note;
   const source = view.resetSource || window;
   const reset = resetPhrase(source, fetchedAt);
-  const countdown = reset && noteText.endsWith(reset)
+  const countdown = reset && !view.expired && noteText.endsWith(reset)
     ? ` data-countdown="${resetDeadline(source, fetchedAt)}" data-countdown-prefix="${esc(noteText.slice(0, -reset.length))}"`
     : '';
   const note = noteText ? `<p class="meter-note"${countdown}>${esc(noteText)}</p>` : '';
@@ -448,6 +455,11 @@ function renderMeter(window, fetchedAt) {
 }
 
 function updateCountdowns() {
+  // A window that reaches its reset while on screen loses its number at once.
+  if ([...document.querySelectorAll('[data-countdown]')].some((note) => Number(note.dataset.countdown) <= Date.now())) renderBoard();
+  document.querySelectorAll('[data-read-at]').forEach((note) => {
+    note.classList.toggle('old', isOld(Number(note.dataset.readAt)));
+  });
   document.querySelectorAll('[data-countdown]').forEach((note) => {
     const text = note.dataset.countdownPrefix + phraseFromMs(Number(note.dataset.countdown) - Date.now());
     if (note.textContent !== text) note.textContent = text;
@@ -506,12 +518,22 @@ function retryPhrase(snapshot) {
   return time ? `Trying again at ${time}.` : '';
 }
 
-// Shown under numbers that are not fresh: when they were read and when the
-// next try is.
+// Numbers younger than this get a quiet note; older ones stand out.
+const OLD_AFTER_MS = 30 * 60 * 1000;
+
+function isOld(readAt) {
+  return !(Date.now() - readAt < OLD_AFTER_MS);
+}
+
+// Shown under numbers that are not fresh: when they were read and what happens
+// next.
 function stalePhrase(snapshot) {
   const read = snapshot.fetchedAt ? clockTime(snapshot.fetchedAt) : '';
-  const retry = retryPhrase(snapshot);
-  return [`Showing numbers from ${read || 'earlier'}; the service asked us to wait.`, retry].filter(Boolean).join(' ');
+  const retry = snapshot.retryAt ? clockTime(snapshot.retryAt) : '';
+  const next = snapshot.loginRejected
+    ? 'Login refused: add this account again.'
+    : retry ? `Next try at ${retry}.` : '';
+  return [`Read at ${read || 'an earlier time'}.`, next].filter(Boolean).join(' ');
 }
 
 function renderAccount(account) {
@@ -539,7 +561,10 @@ function renderAccount(account) {
     body = snapshot.windows.length
       ? `<div class="dials">${snapshot.windows.map((window) => renderMeter(window, snapshot.fetchedAt)).join('')}</div>`
       : `<p class="meter-note">${esc(snapshot.note || 'No usage window came back.')}</p>`;
-    if (snapshot.stale) body += `<p class="stale-note" title="${esc(snapshot.staleReason || '')}">${esc(stalePhrase(snapshot))}</p>`;
+    if (snapshot.stale) {
+      const readAt = Date.parse(snapshot.fetchedAt);
+      body += `<p class="stale-note${isOld(readAt) ? ' old' : ''}" data-read-at="${readAt}" title="${esc(snapshot.staleReason || '')}">${esc(stalePhrase(snapshot))}</p>`;
+    }
   } else if (!state.refreshing) body = '<p class="meter-note">Not checked yet.</p>';
 
   const title = [plan, name].filter(Boolean).join(' · ');
@@ -577,7 +602,7 @@ function renderBoard() {
         const window = tightest(snapshot.windows);
         if (!window) reading = snapshot.note ? 'Not reported' : 'No window';
         else {
-          const view = presentWindow(window);
+          const view = presentWindow(window, snapshot.fetchedAt);
           reading = `${window.label} ${view.value}${view.unit ? ` ${view.unit}` : ''}`;
         }
         if (snapshot.stale) reading += ' (old)';
