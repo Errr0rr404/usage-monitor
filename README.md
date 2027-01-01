@@ -111,6 +111,16 @@ Choose Add computer from the settings menu (or the button under this computer). 
 
 Rename, edit, reorder, and remove added computers with the buttons on each card. Compact mode shows one line per computer with CPU, RAM, and disk; hover a line to see GPU too.
 
+## When the numbers are not fresh
+
+If a service says to wait, or refuses a login, the board keeps the last numbers
+and says when they were read. A window whose reset time has passed shows no
+percentage.
+
+Another tool on the same computer can supply a newer reading in
+`~/.config/usage-monitor/readings.json` (format at the top of
+`lib/readings.cjs`). Without that file nothing changes. It holds no logins.
+
 ## Download
 
 Installers are on the [latest release](https://github.com/Errr0rr404/usage-monitor/releases/latest).

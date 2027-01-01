@@ -7,6 +7,7 @@ const path = require('path');
 const store = require('./store.cjs');
 const { fetchUsage, KEY_PROVIDERS } = require('../lib/fetch.cjs');
 const { createGuard, isBackoffStatus } = require('../lib/usage-guard.cjs');
+const { loadReadings, withReading } = require('../lib/readings.cjs');
 const { cleanSecret, extractCodexAuth, extractGrokAuth, extractOpenCodeKey } = require('../lib/parse.cjs');
 const { previewState, previewComputers, previewComputerReading } = require('../lib/preview.cjs');
 const { addComputer, updateComputer, removeComputer, moveComputer } = require('../lib/computer-list.cjs');
@@ -475,6 +476,7 @@ function logUsage(account, snapshot, shown) {
       account.provider,
       String(account.id).slice(0, 8),
       snapshot.ok ? 'ok' : `fail status=${snapshot.status || 0}`,
+      snapshot.refreshFailed ? `refresh=${snapshot.refreshFailed.replace(/ /g, ':')}` : '',
       snapshot.retryAfterMs ? `retryAfter=${Math.round(snapshot.retryAfterMs / 1000)}s` : '',
       shown?.retryAt ? `retryAt=${shown.retryAt}` : '',
       shown?.stale ? 'showing-stale' : '',
@@ -576,7 +578,18 @@ async function refreshAll() {
     }));
     saveLastGood();
     scheduleRetry();
-    const result = { accounts: store.listPublic(), snapshots };
+    // Shown, never saved: a newer reading from another tool on this computer.
+    const readings = loadReadings();
+    const lastGood = usageGuard().snapshotLast();
+    const shownSnapshots = {};
+    for (const { account } of rows) {
+      shownSnapshots[account.id] = withReading(snapshots[account.id], {
+        provider: account.provider,
+        identity: lastGood[account.id]?.identity,
+        readings,
+      });
+    }
+    const result = { accounts: store.listPublic(), snapshots: shownSnapshots };
     updateTray(result);
     const found = collectResets({
       marks: store.getResetMarks(),
